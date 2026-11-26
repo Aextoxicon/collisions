@@ -5,6 +5,7 @@ import '../view_model.dart';
 import 'code_view.dart';
 import 'file_tree.dart';
 import 'outline_drawer.dart';
+import 'shortcuts.dart';
 
 class MainView extends StatelessWidget {
   const MainView({super.key});
@@ -19,7 +20,10 @@ class MainView extends StatelessWidget {
           return WelcomeScreen(onOpenFolder: vm.pickFolder);
         }
         final isWide = MediaQuery.sizeOf(context).width > 840;
-        return isWide ? WideLayout(vm: vm) : NarrowLayout(vm: vm);
+        return AppShortcuts(
+          vm: vm,
+          child: isWide ? WideLayout(vm: vm) : NarrowLayout(vm: vm),
+        );
       },
     );
   }
@@ -118,7 +122,15 @@ class NarrowLayout extends StatelessWidget {
         child: Column(
           children: [
             WorkspaceHeader(vm: vm),
-            Expanded(child: FileTreePanel(vm: vm)),
+            Expanded(
+              child: Builder(
+                builder: (drawerContext) => FileTreePanel(
+                  vm: vm,
+                  onFileOpened: () =>
+                      Scaffold.of(drawerContext).closeDrawer(),
+                ),
+              ),
+            ),
           ],
         ),
       ),

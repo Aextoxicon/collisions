@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -19,6 +20,7 @@ import 'package:glance/views/cad_view.dart';
 import 'package:glance/views/code_view.dart';
 import 'package:glance/views/file_tree.dart';
 import 'package:glance/views/main_view.dart';
+import 'package:glance/views/shortcuts.dart';
 import 'package:glance/views/sql_schema_view.dart';
 
 /// 固定结构的假源: root -> [fileA(文件), dirA]; dirA -> [fileB, dirB];
@@ -509,6 +511,101 @@ void main() {
         find.descendant(
             of: find.byType(FileTreePanel), matching: find.text('f59.rs')),
         findsOneWidget);
+  });
+
+  testWidgets('窄屏抽屉选中文件后自动关闭', (tester) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final vm = MainViewModel(FakeSource(fakeTree));
+    await vm.restoreWorkspace();
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeData(useMaterial3: true),
+      home: NarrowLayout(vm: vm),
+    ));
+    await tester.pumpAndSettle();
+
+    final scaffold = tester.state<ScaffoldState>(find.byType(Scaffold).first);
+    expect(scaffold.isDrawerOpen, isFalse);
+
+    await tester.tap(find.byIcon(Icons.menu));
+    await tester.pumpAndSettle();
+    expect(scaffold.isDrawerOpen, isTrue);
+
+    await tester.tap(find.descendant(
+        of: find.byType(FileTreePanel), matching: find.text('main.rs')));
+    await tester.pumpAndSettle();
+
+    expect(vm.selectedArtifact?.name, 'main.rs');
+    expect(scaffold.isDrawerOpen, isFalse);
+  });
+
+  testWidgets('Ctrl+F唤出查找条, Esc关闭', (tester) async {
+    final vm = MainViewModel(FakeSource(fakeTree, {
+      'main.rs': 'alpha\nbeta\ngamma\n',
+    }));
+    await vm.restoreWorkspace();
+    vm.selectItem(vm.treeItems.first);
+
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeData(useMaterial3: true),
+      home: ListenableBuilder(
+        listenable: vm,
+        builder: (_, __) => AppShortcuts(vm: vm, child: WideLayout(vm: vm)),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byType(FileSearchBar), findsNothing);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+
+    expect(vm.searchVisible, isTrue);
+    expect(find.byType(FileSearchBar), findsOneWidget);
+
+    // 焦点要落到输入框, 全局Focus不能把按键吃掉
+    await tester.enterText(find.byType(TextField), 'alpha');
+    await tester.pumpAndSettle();
+    expect(vm.searchLineMatches, [0]);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+
+    expect(vm.searchVisible, isFalse);
+    expect(find.byType(FileSearchBar), findsNothing);
+  });
+
+  testWidgets('Ctrl+G弹出跳行对话框并按行数提示', (tester) async {
+    final text = List.generate(50, (i) => 'line$i').join('\n');
+    final vm = MainViewModel(FakeSource(fakeTree, {'main.rs': text}));
+    await vm.restoreWorkspace();
+    vm.selectItem(vm.treeItems.first);
+
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeData(useMaterial3: true),
+      home: ListenableBuilder(
+        listenable: vm,
+        builder: (_, __) => AppShortcuts(vm: vm, child: WideLayout(vm: vm)),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyG);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+
+    expect(find.text('跳转到行'), findsOneWidget);
+    expect(find.text('1 - 50'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '40');
+    await tester.tap(find.text('跳转'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('跳转到行'), findsNothing);
   });
 
   testWidgets('WideLayout选中文件后无黄色下划线装饰文字', (tester) async {

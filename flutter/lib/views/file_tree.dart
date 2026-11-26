@@ -8,7 +8,9 @@ const double _treeRowHeight = 28;
 
 class FileTreePanel extends StatefulWidget {
   final MainViewModel vm;
-  const FileTreePanel({required this.vm, super.key});
+  // 打开文件后触发, 窄屏抽屉靠它自动关闭
+  final VoidCallback? onFileOpened;
+  const FileTreePanel({required this.vm, this.onFileOpened, super.key});
 
   @override
   State<FileTreePanel> createState() => _FileTreePanelState();
@@ -128,6 +130,7 @@ class _FileTreePanelState extends State<FileTreePanel> {
           vm: vm,
           item: itemRow.item,
           depth: itemRow.depth,
+          onFileOpened: widget.onFileOpened,
         );
       },
     );
@@ -138,8 +141,13 @@ class TreeItemRow extends StatelessWidget {
   final MainViewModel vm;
   final TreeItem item;
   final int depth;
+  final VoidCallback? onFileOpened;
   const TreeItemRow(
-      {required this.vm, required this.item, required this.depth, super.key});
+      {required this.vm,
+      required this.item,
+      required this.depth,
+      this.onFileOpened,
+      super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -151,6 +159,7 @@ class TreeItemRow extends StatelessWidget {
           vm.toggleExpand(item);
         } else {
           vm.selectItem(item);
+          onFileOpened?.call();
         }
       },
       child: Container(
